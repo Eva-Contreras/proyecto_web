@@ -1,7 +1,6 @@
-// El servidor local sirve esta página y su API desde el mismo origen.
-const API_URL = ['localhost', '127.0.0.1'].includes(window.location.hostname)
-    ? `${window.location.origin}/graphql`
-    : 'https://proyecto-web-backend-kwrj.onrender.com/graphql';
+// En local se usa GraphQL; la página publicada lee el catálogo de ejemplo.
+const modoLocal = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+const API_URL = `${window.location.origin}/graphql`;
 
 // Variables globales
 let productosGlobal = [];
@@ -10,6 +9,7 @@ let modoAdmin = false;
 
 // Función principal al cargar la página
 document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('toggleModoBtn').hidden = !modoLocal;
     cargarProductosDesdeBackend();
     configurarEventListeners();
 });
@@ -36,7 +36,8 @@ async function cargarProductosDesdeBackend() {
     try {
         mostrarLoading(true);
         
-        const query = `
+        if (modoLocal) {
+            const query = `
             query {
                 productos {
                     id_producto
@@ -50,23 +51,30 @@ async function cargarProductosDesdeBackend() {
             }
         `;
         
-        const response = await fetch(API_URL, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ query })
-        });
-        
-        const data = await response.json();
-        
-        if (data.errors) {
-            throw new Error(data.errors[0].message);
+            const response = await fetch(API_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ query })
+            });
+            if (!response.ok) throw new Error(`Error HTTP ${response.status}`);
+            const data = await response.json();
+            if (data.errors) throw new Error(data.errors[0].message);
+            productosGlobal = data.data.productos;
+        } else {
+            const response = await fetch('../backend/datos.json');
+            if (!response.ok) throw new Error(`Error HTTP ${response.status}`);
+            const datos = await response.json();
+            productosGlobal = datos.productos.map(producto => {
+                const categoria = datos.categorias.find(
+                    item => String(item.id_categoria) === String(producto.id_categoria)
+                );
+                if (!categoria) throw new Error(`Categoría no encontrada para ${producto.nombre}`);
+                return { ...producto, categoria };
+            });
         }
         
-        productosGlobal = data.data.productos;
         renderizarProductos();
-        renderizarProductosAdmin();
+        if (modoLocal) renderizarProductosAdmin();
         
     } catch (error) {
         console.error('Error cargando productos:', error);
