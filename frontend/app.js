@@ -1,5 +1,7 @@
-// CONFIGURACIÓN - URL de tu backend en Render.com
-const API_URL = 'https://proyecto-web-backend-kwrj.onrender.com/graphql';
+// El servidor local sirve esta página y su API desde el mismo origen.
+const API_URL = ['localhost', '127.0.0.1'].includes(window.location.hostname)
+    ? `${window.location.origin}/graphql`
+    : 'https://proyecto-web-backend-kwrj.onrender.com/graphql';
 
 // Variables globales
 let productosGlobal = [];

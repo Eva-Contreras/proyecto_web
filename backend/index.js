@@ -5,10 +5,10 @@ import dotenv from 'dotenv'; // Lee las variables de .env
 
 // Apollo Server: Permiten montar GraphQL sobre Express
 import { ApolloServer } from "apollo-server-express"; 
+import { fileURLToPath } from 'node:url';
 
 // Importar schema y resolvers: queries y mutaciones de GraphQL
 import typeDefs from './schema.js'; // GraphQL schema
-import resolvers from './resolvers.js'; // GraphQL resolvers
 
 // Leer variables de entorno
 dotenv.config();
@@ -17,6 +17,15 @@ dotenv.config();
 async function startServer() {
     const app = express(); // Inicializa Express
     const port = process.env.PORT || 4000; // Render usa PORT automáticamente
+    const modoLocal = process.argv.includes('--local');
+    let resolvers;
+    if (modoLocal) {
+        const { createLocalResolvers } = await import('./resolvers-local.js');
+        resolvers = createLocalResolvers();
+        app.use('/frontend', express.static(fileURLToPath(new URL('../frontend/', import.meta.url))));
+    } else {
+        ({ default: resolvers } = await import('./resolvers.js'));
+    }
     
     // Obtener el dominio de Render (opcional, para logs)
     const renderDomain = process.env.RENDER_EXTERNAL_URL 
@@ -41,12 +50,14 @@ async function startServer() {
     await server.start(); // Inicia Apollo Server antes de usarlo como middleware
 
     // Configuración CORS PERMISIVA para Render
-    app.use(cors({
-        origin: true,  // ← Permite ANY origen (funciona mejor con GitHub Pages)
-        credentials: true,
-        methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-        allowedHeaders: ['Content-Type', 'Authorization']
-    }));
+    if (!modoLocal) {
+        app.use(cors({
+            origin: true,  // ← Permite ANY origen (funciona mejor con GitHub Pages)
+            credentials: true,
+            methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+            allowedHeaders: ['Content-Type', 'Authorization']
+        }));
+    }
     
     app.use(express.json());
     app.use(express.urlencoded({ extended: true }));
@@ -68,10 +79,11 @@ async function startServer() {
     });
 
     // Iniciar Express en 0.0.0.0 para que Render pueda acceder
-    app.listen(port, '0.0.0.0', () => {
+    app.listen(port, modoLocal ? '127.0.0.1' : '0.0.0.0', () => {
         console.log(`🚀 Servidor listo en ${renderDomain}`);
         console.log(`📊 GraphQL disponible en ${renderDomain}/graphql`);
         console.log(`❤️  Health check en ${renderDomain}/health`);
+        if (modoLocal) console.log(`🍔 Menú local en http://127.0.0.1:${port}/frontend/`);
     });
 }
 
@@ -86,4 +98,7 @@ process.on('uncaughtException', (error) => {
 });
 
 // Ejecutar la función
-startServer();
+startServer().catch((error) => {
+    console.error('Error al iniciar el servidor:', error);
+    process.exitCode = 1;
+});

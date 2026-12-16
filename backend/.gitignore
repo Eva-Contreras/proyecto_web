@@ -1,3 +1,5 @@
 node_modules/
 .env
+datos.local.json
+datos.local.json.*.tmp
 
